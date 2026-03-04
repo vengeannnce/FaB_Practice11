@@ -1,113 +1,273 @@
 const express = require('express');
-const cors = require('cors');
 const { nanoid } = require('nanoid');
+const cors = require('cors'); // ← ВАЖНО: добавляем CORS
+const swaggerJsdoc = require('swagger-jsdoc');
+const swaggerUi = require('swagger-ui-express');
 
 const app = express();
 const port = 3000;
 
-//middleware
 app.use(cors({
-    origin: "http://localhost:3001",
-    methods: ["GET", "POST", "PATCH", "DELETE"],
-    allowedHeaders: ["Content-Type", "Authorization"]
+    origin: 'http://localhost:3001',
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+    allowedHeaders: ['Content-Type', 'Authorization']
 }));
+
 app.use(express.json());
 
-//логирование запросов
+//middleware для логирования
 app.use((req, res, next) => {
     res.on('finish', () => {
         console.log(`[${new Date().toISOString()}][${req.method}] ${res.statusCode} ${req.path}`);
-        if (req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH') {
+        if (['POST', 'PUT', 'PATCH'].includes(req.method)) {
             console.log('Body:', req.body);
         }
     });
     next();
 });
 
-//база данных товаров
-let products = [
-    { id: nanoid(6), name: 'Ноутбук', category: 'Электроника', description: 'Мощный ноутбук для работы', price: 50000, quantity: 10, rating: 4.5 },
-    { id: nanoid(6), name: 'Мышь', category: 'Электроника', description: 'Беспроводная мышь', price: 1500, quantity: 50, rating: 4.2 },
-    { id: nanoid(6), name: 'Клавиатура', category: 'Электроника', description: 'Механическая клавиатура', price: 3000, quantity: 30, rating: 4.7 },
-    { id: nanoid(6), name: 'Монитор', category: 'Электроника', description: '27 дюймов, 4K', price: 25000, quantity: 15, rating: 4.6 },
-    { id: nanoid(6), name: 'Наушники', category: 'Аудио', description: 'Беспроводные наушники', price: 5000, quantity: 40, rating: 4.3 },
-    { id: nanoid(6), name: 'Веб-камера', category: 'Электроника', description: 'Full HD 1080p', price: 3500, quantity: 25, rating: 4.1 },
-    { id: nanoid(6), name: 'USB-хаб', category: 'Аксессуары', description: '4 порта USB 3.0', price: 1000, quantity: 60, rating: 4.0 },
-    { id: nanoid(6), name: 'Коврик для мыши', category: 'Аксессуары', description: 'Большой игровой коврик', price: 800, quantity: 100, rating: 4.4 },
-    { id: nanoid(6), name: 'Зарядное устройство', category: 'Аксессуары', description: 'Быстрая зарядка 65W', price: 2000, quantity: 45, rating: 4.5 },
-    { id: nanoid(6), name: 'Кабель HDMI', category: 'Аксессуары', description: '2 метра, 4K поддержка', price: 500, quantity: 80, rating: 4.2 }
+//начальные данные - пользователи
+let users = [
+    { id: nanoid(6), name: 'Азамат', age: 20 },
+    { id: nanoid(6), name: 'Максим', age: 19 },
+    { id: nanoid(6), name: 'Брюс', age: 36 },
 ];
 
-//функция-помощник для поиска товара
-function findProductOr404(id, res) {
-    const product = products.find(p => p.id === id);
-    if (!product) {
-        res.status(404).json({ error: "Товар не найден" });
+//swagger конфигурация
+const swaggerOptions = {
+    definition: {
+        openapi: '3.0.0',
+        info: {
+            title: 'API управления пользователями',
+            version: '1.0.0',
+            description: 'Простое API для управления пользователями',
+        },
+        servers: [
+            {
+                url: `http://localhost:${port}`,
+                description: 'Локальный сервер',
+            },
+        ],
+    },
+    apis: ['./app.js'],
+};
+
+const swaggerSpec = swaggerJsdoc(swaggerOptions);
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+
+/**
+ * @swagger
+ * components:
+ *   schemas:
+ *     User:
+ *       type: object
+ *       required:
+ *         - name
+ *         - age
+ *       properties:
+ *         id:
+ *           type: string
+ *           description: Автоматически сгенерированный уникальный ID пользователя
+ *         name:
+ *           type: string
+ *           description: Имя пользователя
+ *         age:
+ *           type: integer
+ *           description: Возраст пользователя
+ *       example:
+ *         id: "abc123"
+ *         name: "Петр"
+ *         age: 16
+ */
+
+//функция-помощник
+function findUserOr404(id, res) {
+    const user = users.find(u => u.id == id);
+    if (!user) {
+        res.status(404).json({ error: "User not found" });
         return null;
     }
-    return product;
+    return user;
 }
 
-//CRUD операции
+/**
+ * @swagger
+ * /api/users:
+ *   post:
+ *     summary: Создает нового пользователя
+ *     tags: [Users]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - name
+ *               - age
+ *             properties:
+ *               name:
+ *                 type: string
+ *               age:
+ *                 type: integer
+ *     responses:
+ *       201:
+ *         description: Пользователь успешно создан
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/User'
+ *       400:
+ *         description: Ошибка в теле запроса
+ */
+app.post("/api/users", (req, res) => {
+    const { name, age } = req.body;
 
-//создать товара
-app.post('/api/products', (req, res) => {
-    const { name, category, description, price, quantity, rating } = req.body;
-    if (!name || !price) {
-        return res.status(400).json({ error: "Название и цена обязательны" });
+    if (!name || age === undefined) {
+        return res.status(400).json({ error: "Name and age are required" });
     }
-    const newProduct = {
+
+    const newUser = {
         id: nanoid(6),
         name: name.trim(),
-        category: category || 'Разное',
-        description: description || '',
-        price: Number(price),
-        quantity: Number(quantity) || 0,
-        rating: Number(rating) || 0
+        age: Number(age),
     };
-    products.push(newProduct);
-    res.status(201).json(newProduct);
+
+    users.push(newUser);
+    res.status(201).json(newUser);
 });
 
-//получить все товары
-app.get('/api/products', (req, res) => {
-    res.json(products);
+/**
+ * @swagger
+ * /api/users:
+ *   get:
+ *     summary: Возвращает список всех пользователей
+ *     tags: [Users]
+ *     responses:
+ *       200:
+ *         description: Список пользователей
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: array
+ *               items:
+ *                 $ref: '#/components/schemas/User'
+ */
+app.get("/api/users", (req, res) => {
+    res.json(users);
 });
 
-//получить товар по ID
-app.get('/api/products/:id', (req, res) => {
-    const product = findProductOr404(req.params.id, res);
-    if (!product) return;
-    res.json(product);
+/**
+ * @swagger
+ * /api/users/{id}:
+ *   get:
+ *     summary: Получает пользователя по ID
+ *     tags: [Users]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         schema:
+ *           type: string
+ *         required: true
+ *         description: ID пользователя
+ *     responses:
+ *       200:
+ *         description: Данные пользователя
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/User'
+ *       404:
+ *         description: Пользователь не найден
+ */
+app.get("/api/users/:id", (req, res) => {
+    const user = findUserOr404(req.params.id, res);
+    if (!user) return;
+    res.json(user);
 });
 
-//обновить товар
-app.patch('/api/products/:id', (req, res) => {
-    const product = findProductOr404(req.params.id, res);
-    if (!product) return;
-    
-    const { name, category, description, price, quantity, rating } = req.body;
-    if (name !== undefined) product.name = name.trim();
-    if (category !== undefined) product.category = category;
-    if (description !== undefined) product.description = description;
-    if (price !== undefined) product.price = Number(price);
-    if (quantity !== undefined) product.quantity = Number(quantity);
-    if (rating !== undefined) product.rating = Number(rating);
-    
-    res.json(product);
-});
+/**
+ * @swagger
+ * /api/users/{id}:
+ *   patch:
+ *     summary: Обновляет данные пользователя
+ *     tags: [Users]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         schema:
+ *           type: string
+ *         required: true
+ *         description: ID пользователя
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             properties:
+ *               name:
+ *                 type: string
+ *               age:
+ *                 type: integer
+ *     responses:
+ *       200:
+ *         description: Обновленный пользователь
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/User'
+ *       400:
+ *         description: Нет данных для обновления
+ *       404:
+ *         description: Пользователь не найден
+ */
+app.patch("/api/users/:id", (req, res) => {
+    const id = req.params.id;
+    const user = findUserOr404(id, res);
+    if (!user) return;
 
-//удалить товар
-app.delete('/api/products/:id', (req, res) => {
-    const exists = products.some(p => p.id === req.params.id);
-    if (!exists) {
-        return res.status(404).json({ error: "Товар не найден" });
+    if (req.body?.name === undefined && req.body?.age === undefined) {
+        return res.status(400).json({ error: "Nothing to update" });
     }
-    products = products.filter(p => p.id !== req.params.id);
+
+    const { name, age } = req.body;
+
+    if (name !== undefined) user.name = name.trim();
+    if (age !== undefined) user.age = Number(age);
+
+    res.json(user);
+});
+
+/**
+ * @swagger
+ * /api/users/{id}:
+ *   delete:
+ *     summary: Удаляет пользователя
+ *     tags: [Users]
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         schema:
+ *           type: string
+ *         required: true
+ *         description: ID пользователя
+ *     responses:
+ *       204:
+ *         description: Пользователь успешно удален
+ *       404:
+ *         description: Пользователь не найден
+ */
+app.delete("/api/users/:id", (req, res) => {
+    const id = req.params.id;
+    const exists = users.some((u) => u.id === id);
+    if (!exists) return res.status(404).json({ error: "User not found" });
+
+    users = users.filter((u) => u.id !== id);
     res.status(204).send();
 });
 
-//404 для остальных маршрутов
+//404 для всех остальных маршрутов
 app.use((req, res) => {
     res.status(404).json({ error: "Not found" });
 });
@@ -119,5 +279,6 @@ app.use((err, req, res, next) => {
 });
 
 app.listen(port, () => {
-    console.log(`🚀 Бэкенд запущен на http://localhost:${port}`);
+    console.log(`Сервер запущен на http://localhost:${port}`);
+    console.log(`Swagger UI доступен по адресу http://localhost:${port}/api-docs`);
 });

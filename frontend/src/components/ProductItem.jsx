@@ -1,24 +1,17 @@
-import React from "react";
-
-export default function ProductItem({ product, onEdit, onDelete }) {
+export default function ProductItem({ user, onEdit, onDelete }) {
     return (
         <div className="productRow">
             <div className="productMain">
-                <div className="productId">#{product.id}</div>
-                <div className="productName">{product.name}</div>
-                <div className="productCategory">{product.category}</div>
-                <div className="productPrice">{product.price} ₽</div>
-                <div className="productQuantity">На складе: {product.quantity}</div>
-                {product.rating && (
-                    <div className="productRating">⭐ {product.rating}</div>
-                )}
+                <div className="productId">#{user.id}</div>
+                <div className="productName">{user.name}</div>
+                <div className="productCategory">Возраст: {user.age}</div>
             </div>
 
             <div className="productActions">
-                <button className="btn" onClick={() => onEdit(product)}>
+                <button className="btn" onClick={() => onEdit(user)}>
                     Редактировать
                 </button>
-                <button className="btn btn--danger" onClick={() => onDelete(product.id)}>
+                <button className="btn btn--danger" onClick={() => onDelete(user.id)}>
                     Удалить
                 </button>
             </div>

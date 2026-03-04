@@ -1,17 +1,17 @@
 import React from "react";
 import ProductItem from "./ProductItem";
 
-export default function ProductsList({ products, onEdit, onDelete }) {
-    if (!products || !products.length) {
-        return <div className="empty">Товаров пока нет</div>;
+export default function ProductList({ users, onEdit, onDelete }) {
+    if (!users || !users.length) {
+        return <div className="empty">Пользователей пока нет</div>;
     }
 
     return (
         <div className="list">
-            {products.map((p) => (
+            {users.map((u) => (
                 <ProductItem
-                    key={p.id}
-                    product={p}
+                    key={u.id}
+                    user={u}
                     onEdit={onEdit}
                     onDelete={onDelete}
                 />
