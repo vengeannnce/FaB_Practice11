@@ -1,6 +1,7 @@
 const express = require('express');
 const { nanoid } = require('nanoid');
-const bcrypt = require('bcrypt'); // ← ХЕШИРОВАНИЕ ПАРОЛЕЙ
+const bcrypt = require('bcrypt');
+const jwt = require('jsonwebtoken'); // ← НОВЫЙ ПАКЕТ ДЛЯ JWT
 const cors = require('cors');
 const swaggerJsdoc = require('swagger-jsdoc');
 const swaggerUi = require('swagger-ui-express');
@@ -8,7 +9,10 @@ const swaggerUi = require('swagger-ui-express');
 const app = express();
 const port = 3000;
 
-// CORS middleware (для фронтенда на порту 3001)
+// Секретный ключ для подписи JWT токенов
+const JWT_SECRET = 'your_secret_key_123'; // → Используйте .env в реальном проекте
+const ACCESS_EXPIRES_IN = '1h'; // Время жизни access-токена
+
 app.use(cors({
     origin: 'http://localhost:3001',
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
@@ -28,7 +32,6 @@ app.use((req, res, next) => {
     next();
 });
 
-// Начальные данные - пустой массив пользователей и товаров
 let users = [];
 let products = [
     { id: nanoid(6), title: 'Ноутбук', category: 'Электроника', description: 'Мощный ноутбук', price: 50000 },
@@ -40,9 +43,9 @@ const swaggerOptions = {
     definition: {
         openapi: '3.0.0',
         info: {
-            title: 'API AUTH + PRODUCTS',
+            title: 'API AUTH + JWT + PRODUCTS',
             version: '1.0.0',
-            description: 'Практическая работа 7: Аутентификация + управление товарами',
+            description: 'Практическая работа 8: JWT Auth + Protected Routes',
         },
         servers: [{ url: `http://localhost:${port}`, description: 'Локальный сервер' }],
     },
@@ -62,23 +65,15 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
  *         - email
  *         - first_name
  *         - last_name
- *         - password
  *       properties:
  *         id:
  *           type: string
- *           description: Автоматически сгенерированный уникальный ID пользователя
  *         email:
  *           type: string
- *           description: Email пользователя (логин)
  *         first_name:
  *           type: string
- *           description: Имя пользователя
  *         last_name:
  *           type: string
- *           description: Фамилия пользователя
- *         hashedPassword:
- *           type: string
- *           description: Зашифрованный пароль (хеш bcrypt)
  */
 
 /**
@@ -93,19 +88,14 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
  *       properties:
  *         id:
  *           type: string
- *           description: Автоматически сгенерированный уникальный ID товара
  *         title:
  *           type: string
- *           description: Название товара
  *         category:
  *           type: string
- *           description: Категория товара
  *         description:
  *           type: string
- *           description: Описание товара
  *         price:
  *           type: number
- *           description: Цена товара
  */
 
 // Функция поиска пользователя по email (логин)
@@ -118,15 +108,37 @@ function findUserByEmail(email, res) {
     return user;
 }
 
-// Хеширование пароля перед сохранением в базу
+// Хеширование пароля
 async function hashPassword(password) {
-    const rounds = 10; // Рекомендуемое значение: 10–12
+    const rounds = 10;
     return bcrypt.hash(password, rounds);
 }
 
-// Проверка пароля (сравнение хеша с введенным паролем)
+// Проверка пароля
 async function verifyPassword(password, passwordHash) {
     return bcrypt.compare(password, passwordHash);
+}
+
+// --- MIDDLEWARE ДЛЯ ПРОВЕРКИ JWT ТОКЕНА ---
+function authMiddleware(req, res, next) {
+    const authorizationHeader = req.headers.authorization || "";
+    
+    // Ожидаем формат: Bearer <token>
+    const parts = authorizationHeader.split(" ");
+    if (parts[0] !== "Bearer" || !parts[1]) {
+        return res.status(401).json({ error: "Missing or invalid Authorization header" });
+    }
+
+    const token = parts[1];
+
+    try {
+        const payload = jwt.verify(token, JWT_SECRET);
+        // Сохраняем данные токена в req
+        req.user = payload; // { sub, email, iat, exp }
+        next();
+    } catch (err) {
+        return res.status(401).json({ error: "Invalid or expired token" });
+    }
 }
 
 /**
@@ -161,13 +173,7 @@ async function verifyPassword(password, passwordHash) {
  *                 example: qwerty123
  *     responses:
  *       201:
- *         description: Пользователь успешно создан
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/User'
- *       400:
- *         description: Некорректные данные
+ *         description: Пользователь создан
  */
 app.post("/api/auth/register", async (req, res) => {
     const { email, first_name, last_name, password } = req.body;
@@ -185,20 +191,14 @@ app.post("/api/auth/register", async (req, res) => {
     };
 
     users.push(newUser);
-    res.status(201).json({
-        id: newUser.id,
-        email: newUser.email,
-        first_name: newUser.first_name,
-        last_name: newUser.last_name,
-        createdAt: new Date().toISOString(),
-    });
+    res.status(201).json({ id: newUser.id, email: newUser.email, first_name: newUser.first_name, last_name: newUser.last_name });
 });
 
 /**
  * @swagger
  * /api/auth/login:
  *   post:
- *     summary: Вход в систему
+ *     summary: Вход в систему с выдачей JWT токена
  *     tags: [Auth]
  *     requestBody:
  *       required: true
@@ -224,9 +224,9 @@ app.post("/api/auth/register", async (req, res) => {
  *             schema:
  *               type: object
  *               properties:
- *                 login:
- *                   type: boolean
- *                   example: true
+ *                 accessToken:
+ *                   type: string
+ *                   description: JWT токен доступа
  *       400:
  *         description: Отсутствуют обязательные поля
  *       401:
@@ -246,7 +246,17 @@ app.post("/api/auth/login", async (req, res) => {
 
     const isAuthenticated = await verifyPassword(password, user.hashedPassword);
     if (isAuthenticated) {
-        res.status(200).json({ login: true });
+        // Создание JWT access-токена
+        const accessToken = jwt.sign(
+            { 
+                sub: user.id, 
+                email: user.email 
+            }, 
+            JWT_SECRET, 
+            { expiresIn: ACCESS_EXPIRES_IN }
+        );
+        
+        res.status(200).json({ accessToken });
     } else {
         res.status(401).json({ error: "not authentethicated" });
     }
@@ -254,76 +264,56 @@ app.post("/api/auth/login", async (req, res) => {
 
 /**
  * @swagger
- * /api/products:
+ * /api/auth/me:
  *   get:
- *     summary: Получить список всех товаров
- *     tags: [Products]
+ *     summary: Получение информации о текущем пользователе (защищено)
+ *     tags: [Auth]
+ *     security:
+ *       - BearerAuth: []
  *     responses:
  *       200:
- *         description: Список товаров
+ *         description: Информация о пользователе
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/User'
+ *       401:
+ *         description: Недоступен токен или он недействителен
  */
-app.get("/api/products", (req, res) => {
+app.get("/api/auth/me", authMiddleware, (req, res) => {
+    const userId = req.user.sub;
+    const user = users.find(u => u.id === userId);
+    if (!user) {
+        return res.status(404).json({ error: "User not found" });
+    }
+    res.json({ 
+        id: user.id, 
+        email: user.email, 
+        first_name: user.first_name, 
+        last_name: user.last_name 
+    });
+});
+
+/**
+ * @swagger
+ * /api/products:
+ *   get:
+ *     summary: Список всех товаров (защищено)
+ *     tags: [Products]
+ *     security:
+ *       - BearerAuth: []
+ *   post:
+ *     summary: Создать товар (защищено)
+ *     tags: [Products]
+ *     security:
+ *       - BearerAuth: []
+ */
+app.get("/api/products", authMiddleware, (req, res) => {
     res.json(products);
 });
 
-/**
- * @swagger
- * /api/products/{id}:
- *   get:
- *     summary: Получить товар по ID
- *     tags: [Products]
- *     parameters:
- *       - in: path
- *         name: id
- *         schema:
- *           type: string
- *         required: true
- *         description: ID товара
- *     responses:
- *       200:
- *         description: Данные товара
- *       404:
- *         description: Товар не найден
- */
-app.get("/api/products/:id", (req, res) => {
-    const product = products.find(p => p.id === req.params.id);
-    if (!product) {
-        return res.status(404).json({ error: "Product not found" });
-    }
-    res.json(product);
-});
-
-/**
- * @swagger
- * /api/products:
- *   post:
- *     summary: Создать новый товар
- *     tags: [Products]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required:
- *               - title
- *               - price
- *             properties:
- *               title:
- *                 type: string
- *               category:
- *                 type: string
- *               description:
- *                 type: string
- *               price:
- *                 type: number
- *     responses:
- *       201:
- *         description: Товар успешно создан
- */
-app.post("/api/products", (req, res) => {
+app.post("/api/products", authMiddleware, (req, res) => {
     const { title, category, description, price } = req.body;
-
     const newProduct = {
         id: nanoid(6),
         title: title || "",
@@ -331,7 +321,6 @@ app.post("/api/products", (req, res) => {
         description: description || "",
         price: Number(price) || 0,
     };
-
     products.push(newProduct);
     res.status(201).json(newProduct);
 });
@@ -339,78 +328,48 @@ app.post("/api/products", (req, res) => {
 /**
  * @swagger
  * /api/products/{id}:
- *   put:
- *     summary: Обновить параметры товара
+ *   get:
+ *     summary: Получить товар по ID (защищено)
  *     tags: [Products]
- *     parameters:
- *       - in: path
- *         name: id
- *         schema:
- *           type: string
- *         required: true
- *         description: ID товара
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             properties:
- *               title:
- *                 type: string
- *               category:
- *                 type: string
- *               description:
- *                 type: string
- *               price:
- *                 type: number
- *     responses:
- *       200:
- *         description: Товар обновлен
- *       404:
- *         description: Товар не найден
+ *     security:
+ *       - BearerAuth: []
+ *   put:
+ *     summary: Обновить товар (защищено)
+ *     tags: [Products]
+ *     security:
+ *       - BearerAuth: []
+ *   delete:
+ *     summary: Удалить товар (защищено)
+ *     tags: [Products]
+ *     security:
+ *       - BearerAuth: []
  */
-app.put("/api/products/:id", (req, res) => {
+app.get("/api/products/:id", authMiddleware, (req, res) => {
     const product = products.find(p => p.id === req.params.id);
     if (!product) {
         return res.status(404).json({ error: "Product not found" });
     }
+    res.json(product);
+});
 
+app.put("/api/products/:id", authMiddleware, (req, res) => {
+    const product = products.find(p => p.id === req.params.id);
+    if (!product) {
+        return res.status(404).json({ error: "Product not found" });
+    }
     const { title, category, description, price } = req.body;
-
     if (title !== undefined) product.title = title;
     if (category !== undefined) product.category = category;
     if (description !== undefined) product.description = description;
     if (price !== undefined) product.price = Number(price);
-
     res.json(product);
 });
 
-/**
- * @swagger
- * /api/products/{id}:
- *   delete:
- *     summary: Удалить товар
- *     tags: [Products]
- *     parameters:
- *       - in: path
- *         name: id
- *         schema:
- *           type: string
- *         required: true
- *         description: ID товара
- *     responses:
- *       204:
- *         description: Товар успешно удален
- *       404:
- *         description: Товар не найден
- */
-app.delete("/api/products/:id", (req, res) => {
+app.delete("/api/products/:id", authMiddleware, (req, res) => {
     const exists = products.some((p) => p.id === req.params.id);
     if (!exists) {
         return res.status(404).json({ error: "Product not found" });
     }
-
     products = products.filter((u) => u.id !== req.params.id);
     res.status(204).send();
 });
