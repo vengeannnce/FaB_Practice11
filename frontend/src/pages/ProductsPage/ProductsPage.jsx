@@ -5,24 +5,24 @@ import ProductModal from "../../components/ProductModal";
 import { api } from "../../api";
 
 export default function ProductsPage() {
-    const [users, setUsers] = useState([]);
+    const [products, setProducts] = useState([]);
     const [loading, setLoading] = useState(true);
     const [modalOpen, setModalOpen] = useState(false);
     const [modalMode, setModalMode] = useState("create");
-    const [editingUser, setEditingUser] = useState(null);
+    const [editingProduct, setEditingProduct] = useState(null);
 
     useEffect(() => {
-        loadUsers();
+        loadProducts();
     }, []);
 
-    const loadUsers = async () => {
+    const loadProducts = async () => {
         try {
             setLoading(true);
-            const data = await api.getUsers();
-            setUsers(data);
+            const data = await api.getProducts();
+            setProducts(data);
         } catch (err) {
             console.error(err);
-            alert("Ошибка загрузки пользователей");
+            alert("Ошибка загрузки товаров");
         } finally {
             setLoading(false);
         }
@@ -30,48 +30,46 @@ export default function ProductsPage() {
 
     const openCreate = () => {
         setModalMode("create");
-        setEditingUser(null);
+        setEditingProduct(null);
         setModalOpen(true);
     };
 
-    const openEdit = (user) => {
+    const openEdit = (product) => {
         setModalMode("edit");
-        setEditingUser(user);
+        setEditingProduct(product);
         setModalOpen(true);
     };
 
     const closeModal = () => {
         setModalOpen(false);
-        setEditingUser(null);
+        setEditingProduct(null);
     };
 
     const handleDelete = async (id) => {
-        const ok = window.confirm("Удалить пользователя?");
+        const ok = window.confirm("Удалить товар?");
         if (!ok) return;
         try {
-            await api.deleteUser(id);
-            setUsers((prev) => prev.filter((u) => u.id !== id));
+            await api.deleteProduct(id);
+            setProducts((prev) => prev.filter((p) => p.id !== id));
         } catch (err) {
             console.error(err);
-            alert("Ошибка удаления пользователя");
+            alert("Ошибка удаления товара");
         }
     };
 
     const handleSubmitModal = async (payload) => {
         try {
             if (modalMode === "create") {
-                const newUser = await api.createUser(payload);
-                setUsers((prev) => [...prev, newUser]);
+                const newProduct = await api.createProduct(payload);
+                setProducts((prev) => [...prev, newProduct]);
             } else {
-                const updatedUser = await api.updateUser(payload.id, payload);
-                setUsers((prev) =>
-                    prev.map((u) => (u.id === payload.id ? updatedUser : u))
-                );
+                const updatedProduct = await api.updateProduct(payload.id, payload);
+                setProducts((prev) => prev.map((u) => (u.id === payload.id ? updatedProduct : u)));
             }
             closeModal();
         } catch (err) {
             console.error(err);
-            alert("Ошибка сохранения пользователя");
+            alert("Ошибка сохранения товара");
         }
     };
 
@@ -87,37 +85,25 @@ export default function ProductsPage() {
             <main className="main">
                 <div className="container">
                     <div className="toolbar">
-                        <h1 className="title">Пользователи</h1>
+                        <h1 className="title">Товары</h1>
                         <button className="btn btn--primary" onClick={openCreate}>
-                            + Добавить пользователя
+                            + Добавить товар
                         </button>
                     </div>
 
                     {loading ? (
                         <div className="empty">Загрузка...</div>
                     ) : (
-                        <ProductsList
-                            users={users}
-                            onEdit={openEdit}
-                            onDelete={handleDelete}
-                        />
+                        <ProductsList products={products} onEdit={openEdit} onDelete={handleDelete} />
                     )}
                 </div>
             </main>
 
             <footer className="footer">
-                <div className="footer__inner">
-                    © {new Date().getFullYear()} Users Management System
-                </div>
+                <div className="footer__inner">© {new Date().getFullYear()} Users Management System</div>
             </footer>
 
-            <ProductModal
-                open={modalOpen}
-                mode={modalMode}
-                initialUser={editingUser}
-                onClose={closeModal}
-                onSubmit={handleSubmitModal}
-            />
+            <ProductModal open={modalOpen} mode={modalMode} initialProduct={editingProduct} onClose={closeModal} onSubmit={handleSubmitModal} />
         </div>
     );
 }

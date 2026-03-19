@@ -1,0 +1,68 @@
+.login-container {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+  background-color: #111; // Темный фон
+  color: #fff;
+
+  h1 {
+    margin-bottom: 30px;
+    font-size: 2rem;
+    color: #f7c84d; // Золотой цвет заголовка
+    text-transform: uppercase;
+  }
+
+  form {
+    background-color: #222;
+    padding: 40px;
+    border-radius: 8px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+    width: 300px;
+    display: flex;
+    flex-direction: column;
+    gap: 15px;
+
+    input {
+      padding: 12px;
+      border: 2px solid #333;
+      border-radius: 4px;
+      background-color: #333;
+      color: white;
+      font-size: 16px;
+      
+      &:focus {
+        outline: none;
+        border-color: #f7c84d; // Подсветка при вводе
+      }
+    }
+
+    button {
+      padding: 12px;
+      background-color: #333;
+      color: #f7c84d;
+      border: 2px solid #f7c84d;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: bold;
+      text-transform: uppercase;
+      transition: all 0.3s ease;
+
+      &:hover {
+        background-color: #f7c84d;
+        color: #111;
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+    }
+
+    .error {
+      color: #ff4d4d;
+      font-size: 14px;
+      margin-top: -10px;
+    }
+  }
+}

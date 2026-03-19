@@ -1,31 +1,52 @@
-import axios from "axios";
+import axios from 'axios';
 
 const apiClient = axios.create({
-    baseURL: "http://localhost:3000/api",
-    headers: {
-        "Content-Type": "application/json",
-        "accept": "application/json",
-    }
+    baseURL: 'http://localhost:3000/api',
+    headers: { 'Content-Type': 'application/json' }
+});
+
+// Автоматически добавляем токен ко всем запросам
+apiClient.interceptors.request.use((config) => {
+    const token = localStorage.getItem('accessToken');
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+    return config;
 });
 
 export const api = {
-    createUser: async (user) => {
-        const response = await apiClient.post("/users", user);
+    registerUser: async (userData) => {
+        const response = await apiClient.post('/auth/register', userData);
         return response.data;
     },
-    getUsers: async () => {
-        const response = await apiClient.get("/users");
+    loginUser: async (credentials) => {
+        const response = await apiClient.post('/auth/login', credentials);
+        if (response.data.accessToken && response.data.refreshToken) {
+            localStorage.setItem('accessToken', response.data.accessToken);
+            localStorage.setItem('refreshToken', response.data.refreshToken);
+        }
         return response.data;
     },
-    getUserById: async (id) => {
-        const response = await apiClient.get(`/users/${id}`);
+    logout: () => {
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('refreshToken');
+        window.location.reload();
+    },
+    getMe: async () => {
+        const response = await apiClient.get('/auth/me');
         return response.data;
     },
-    updateUser: async (id, user) => {
-        const response = await apiClient.patch(`/users/${id}`, user);
+    getProducts: async () => {
+        const response = await apiClient.get('/products');
         return response.data;
     },
-    deleteUser: async (id) => {
-        await apiClient.delete(`/users/${id}`);
-    }
+    createProduct: async (product) => {
+        const response = await apiClient.post('/products', product);
+        return response.data;
+    },
+    updateProduct: async (id, product) => {
+        const response = await apiClient.put(`/products/${id}`, product);
+        return response.data;
+    },
+    deleteProduct: async (id) => {
+        await apiClient.delete(`/products/${id}`);
+    },
 };

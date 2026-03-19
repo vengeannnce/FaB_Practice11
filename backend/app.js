@@ -1,7 +1,7 @@
 const express = require('express');
 const { nanoid } = require('nanoid');
 const bcrypt = require('bcrypt');
-const jwt = require('jsonwebtoken'); // ← НОВЫЙ ПАКЕТ ДЛЯ JWT
+const jwt = require('jsonwebtoken'); // ← Библиотека JWT
 const cors = require('cors');
 const swaggerJsdoc = require('swagger-jsdoc');
 const swaggerUi = require('swagger-ui-express');
@@ -9,9 +9,12 @@ const swaggerUi = require('swagger-ui-express');
 const app = express();
 const port = 3000;
 
-// Секретный ключ для подписи JWT токенов
-const JWT_SECRET = 'your_secret_key_123'; // → Используйте .env в реальном проекте
-const ACCESS_EXPIRES_IN = '1h'; // Время жизни access-токена
+// --- КОНФИГУРАЦИЯ JWT ДЛЯ ПР 9 ---
+const ACCESS_SECRET = 'access_secret_key_123';
+const REFRESH_SECRET = 'refresh_secret_key_456';
+const ACCESS_EXPIRES_IN = '15m';   // 15 минут
+const REFRESH_EXPIRES_IN = '7d';   // 7 дней
+// --------------------------------
 
 app.use(cors({
     origin: 'http://localhost:3001',
@@ -21,7 +24,7 @@ app.use(cors({
 
 app.use(express.json());
 
-// Middleware для логирования запросов
+// Middleware для логирования
 app.use((req, res, next) => {
     res.on('finish', () => {
         console.log(`[${new Date().toISOString()}][${req.method}] ${res.statusCode} ${req.path}`);
@@ -38,14 +41,17 @@ let products = [
     { id: nanoid(6), title: 'Телефон', category: 'Электроника', description: 'Смартфон', price: 30000 },
 ];
 
+// Хранилище refresh-токенов в памяти (Set)
+const refreshTokens = new Set();
+
 // Swagger конфигурация
 const swaggerOptions = {
     definition: {
         openapi: '3.0.0',
         info: {
-            title: 'API AUTH + JWT + PRODUCTS',
+            title: 'API AUTH + JWT REFRESH TOKENS',
             version: '1.0.0',
-            description: 'Практическая работа 8: JWT Auth + Protected Routes',
+            description: 'Практическая работа 9: Refresh Token Implementation',
         },
         servers: [{ url: `http://localhost:${port}`, description: 'Локальный сервер' }],
     },
@@ -98,6 +104,16 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
  *           type: number
  */
 
+/**
+ * @swagger
+ * components:
+ *   securitySchemes:
+ *     BearerAuth:
+ *       type: http
+ *       scheme: bearer
+ *       bearerFormat: JWT
+ */
+
 // Функция поиска пользователя по email (логин)
 function findUserByEmail(email, res) {
     const user = users.find(u => u.email === email.toLowerCase());
@@ -119,11 +135,28 @@ async function verifyPassword(password, passwordHash) {
     return bcrypt.compare(password, passwordHash);
 }
 
-// --- MIDDLEWARE ДЛЯ ПРОВЕРКИ JWT ТОКЕНА ---
+// Генерация access-токена
+function generateAccessToken(user) {
+    return jwt.sign(
+        { sub: user.id, email: user.email },
+        ACCESS_SECRET,
+        { expiresIn: ACCESS_EXPIRES_IN }
+    );
+}
+
+// Генерация refresh-токена
+function generateRefreshToken(user) {
+    return jwt.sign(
+        { sub: user.id, email: user.email },
+        REFRESH_SECRET,
+        { expiresIn: REFRESH_EXPIRES_IN }
+    );
+}
+
+// МIDDLEWARE ДЛЯ ПРОВЕРКИ JWT ТОКЕНА
 function authMiddleware(req, res, next) {
     const authorizationHeader = req.headers.authorization || "";
     
-    // Ожидаем формат: Bearer <token>
     const parts = authorizationHeader.split(" ");
     if (parts[0] !== "Bearer" || !parts[1]) {
         return res.status(401).json({ error: "Missing or invalid Authorization header" });
@@ -132,9 +165,8 @@ function authMiddleware(req, res, next) {
     const token = parts[1];
 
     try {
-        const payload = jwt.verify(token, JWT_SECRET);
-        // Сохраняем данные токена в req
-        req.user = payload; // { sub, email, iat, exp }
+        const payload = jwt.verify(token, ACCESS_SECRET);
+        req.user = payload;
         next();
     } catch (err) {
         return res.status(401).json({ error: "Invalid or expired token" });
@@ -174,6 +206,8 @@ function authMiddleware(req, res, next) {
  *     responses:
  *       201:
  *         description: Пользователь создан
+ *       400:
+ *         description: Некорректные данные
  */
 app.post("/api/auth/register", async (req, res) => {
     const { email, first_name, last_name, password } = req.body;
@@ -191,14 +225,19 @@ app.post("/api/auth/register", async (req, res) => {
     };
 
     users.push(newUser);
-    res.status(201).json({ id: newUser.id, email: newUser.email, first_name: newUser.first_name, last_name: newUser.last_name });
+    res.status(201).json({ 
+        id: newUser.id, 
+        email: newUser.email, 
+        first_name: newUser.first_name, 
+        last_name: newUser.last_name 
+    });
 });
 
 /**
  * @swagger
  * /api/auth/login:
  *   post:
- *     summary: Вход в систему с выдачей JWT токена
+ *     summary: Вход в систему с выдачей парных токенов
  *     tags: [Auth]
  *     requestBody:
  *       required: true
@@ -226,7 +265,8 @@ app.post("/api/auth/register", async (req, res) => {
  *               properties:
  *                 accessToken:
  *                   type: string
- *                   description: JWT токен доступа
+ *                 refreshToken:
+ *                   type: string
  *       400:
  *         description: Отсутствуют обязательные поля
  *       401:
@@ -246,19 +286,86 @@ app.post("/api/auth/login", async (req, res) => {
 
     const isAuthenticated = await verifyPassword(password, user.hashedPassword);
     if (isAuthenticated) {
-        // Создание JWT access-токена
-        const accessToken = jwt.sign(
-            { 
-                sub: user.id, 
-                email: user.email 
-            }, 
-            JWT_SECRET, 
-            { expiresIn: ACCESS_EXPIRES_IN }
-        );
+        const accessToken = generateAccessToken(user);
+        const refreshToken = generateRefreshToken(user);
         
-        res.status(200).json({ accessToken });
+        // Добавляем refresh-токен в хранилище
+        refreshTokens.add(refreshToken);
+        
+        res.status(200).json({ accessToken, refreshToken });
     } else {
         res.status(401).json({ error: "not authentethicated" });
+    }
+});
+
+/**
+ * @swagger
+ * /api/auth/refresh:
+ *   post:
+ *     summary: Обновление access-токена через refresh-токен
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - refreshToken
+ *             properties:
+ *               refreshToken:
+ *                 type: string
+ *                 example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+ *     responses:
+ *       200:
+ *         description: Получены новые токены
+ *         content:
+ *           application/json:
+ *             schema:
+ *               type: object
+ *               properties:
+ *                 accessToken:
+ *                   type: string
+ *                 refreshToken:
+ *                   type: string
+ *       400:
+ *         description: Отсутствует refresh-токен
+ *       401:
+ *         description: Неверный или истёкший refresh-токен
+ */
+app.post("/api/auth/refresh", async (req, res) => {
+    const { refreshToken } = req.body;
+
+    if (!refreshToken) {
+        return res.status(400).json({ error: "refreshToken is required" });
+    }
+
+    // Проверка наличия refresh-токена в хранилище
+    if (!refreshTokens.has(refreshToken)) {
+        return res.status(401).json({ error: "Invalid refresh token" });
+    }
+
+    try {
+        // Верификация токена и извлечение данных
+        const payload = jwt.verify(refreshToken, REFRESH_SECRET);
+        const user = users.find(u => u.id === payload.sub);
+
+        if (!user) {
+            return res.status(401).json({ error: "User not found" });
+        }
+
+        // Ротация refresh-токена: удаляем старый, создаём новый
+        refreshTokens.delete(refreshToken);
+        
+        const newAccessToken = generateAccessToken(user);
+        const newRefreshToken = generateRefreshToken(user);
+        
+        // Добавляем новый токен в хранилище
+        refreshTokens.add(newRefreshToken);
+        
+        res.json({ accessToken: newAccessToken, refreshToken: newRefreshToken });
+    } catch (err) {
+        return res.status(401).json({ error: "Invalid or expired refresh token" });
     }
 });
 
@@ -273,10 +380,6 @@ app.post("/api/auth/login", async (req, res) => {
  *     responses:
  *       200:
  *         description: Информация о пользователе
- *         content:
- *           application/json:
- *             schema:
- *               $ref: '#/components/schemas/User'
  *       401:
  *         description: Недоступен токен или он недействителен
  */
