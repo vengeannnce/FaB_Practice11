@@ -1,0 +1,83 @@
+.register-page {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  background-color: #121212;
+  color: white;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+
+  .page-title {
+    font-size: 3rem;
+    font-weight: 700;
+    margin-bottom: 2rem;
+    text-align: center;
+    background: linear-gradient(90deg, #f7c84d, #ffe56e, #f7c84d);
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: shine 3s linear infinite;
+  }
+
+  @keyframes shine {
+    to { background-position: 200% center; }
+  }
+
+  .register-card {
+    background-color: #1e1e1e;
+    padding: 2.5rem 2rem;
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    border: 1px solid #333;
+    width: 100%;
+    max-width: 400px;
+
+    h1 { display: none; }
+
+    .form-container {
+      display: flex;
+      flex-direction: column;
+      gap: 1.2rem;
+
+      input {
+        padding: 12px 16px;
+        border: 1px solid #444;
+        border-radius: 6px;
+        background-color: #2c2c2c;
+        color: #eee;
+        font-size: 1rem;
+
+        &:focus {
+          outline: none;
+          border-color: #f7c84d;
+          box-shadow: 0 0 8px rgba(247, 200, 77, 0.3);
+        }
+      }
+
+      button {
+        padding: 12px;
+        background-color: #f7c84d;
+        color: #121212;
+        border: none;
+        border-radius: 6px;
+        cursor: pointer;
+        font-weight: bold;
+        font-size: 1rem;
+        margin-top: 0.5rem;
+        transition: all 0.3s ease;
+
+        &:hover:not(:disabled) {
+          transform: translateY(-2px);
+          box-shadow: 0 4px 12px rgba(247, 200, 77, 0.4);
+        }
+      }
+
+      .error-message {
+        color: #ff5555;
+        font-size: 0.9rem;
+        text-align: center;
+      }
+    }
+  }
+}

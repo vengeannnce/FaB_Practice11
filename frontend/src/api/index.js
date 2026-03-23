@@ -5,12 +5,61 @@ const apiClient = axios.create({
     headers: { 'Content-Type': 'application/json' }
 });
 
-// Автоматически добавляем токен ко всем запросам
-apiClient.interceptors.request.use((config) => {
-    const token = localStorage.getItem('accessToken');
-    if (token) config.headers.Authorization = `Bearer ${token}`;
-    return config;
-});
+
+apiClient.interceptors.request.use(
+    (config) => {
+        const token = localStorage.getItem('accessToken');
+        if (token) {
+            config.headers.Authorization = `Bearer ${token}`;
+        }
+        return config;
+    },
+    (error) => Promise.reject(error)
+);
+
+apiClient.interceptors.response.use(
+    (response) => response,
+    async (error) => {
+        if (error.response?.status !== 401) {
+            return Promise.reject(error);
+        }
+
+        const originalRequest = error.config;
+
+        if (originalRequest._retry) {
+            return Promise.reject(error);
+        }
+        const accessToken = localStorage.getItem('accessToken');
+        const refreshToken = localStorage.getItem('refreshToken');
+
+        if (!accessToken || !refreshToken) {
+            localStorage.removeItem('accessToken');
+            localStorage.removeItem('refreshToken');
+            window.location.href = '/login';
+            return Promise.reject(error);
+        }
+
+        try {
+            originalRequest._retry = true;
+
+            const refreshResponse = await apiClient.post('/auth/refresh', { refreshToken });
+
+            const newAccessToken = refreshResponse.data.accessToken;
+            const newRefreshToken = refreshResponse.data.refreshToken;
+
+            localStorage.setItem('accessToken', newAccessToken);
+            localStorage.setItem('refreshToken', newRefreshToken);
+            originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+            return apiClient(originalRequest);
+
+        } catch (refreshError) {
+            localStorage.removeItem('accessToken');
+            localStorage.removeItem('refreshToken');
+            window.location.href = '/login';
+            return Promise.reject(refreshError);
+        }
+    }
+);
 
 export const api = {
     registerUser: async (userData) => {
@@ -34,6 +83,7 @@ export const api = {
         const response = await apiClient.get('/auth/me');
         return response.data;
     },
+    
     getProducts: async () => {
         const response = await apiClient.get('/products');
         return response.data;
