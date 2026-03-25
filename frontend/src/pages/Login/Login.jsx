@@ -8,36 +8,17 @@ export default function LoginPage() {
     const [password, setPassword] = useState("");
     const [error, setError] = useState("");
     const [loading, setLoading] = useState(false);
-    
-    // Добавляем отладку для навигации
     const navigate = useNavigate();
-    
-    console.log("🔵 LoginPage компонент загружен, useNavigate доступен:", typeof navigate === 'function');
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError("");
         setLoading(true);
-
         try {
-            console.log("📩 Запрос на вход...");
-            const result = await api.loginUser({ email, password });
-            
-            console.log("✅ Ответ получен:", result);
-            console.log("🔑 accessToken в localStorage:", !!localStorage.getItem('accessToken'));
-            console.log("🔑 refreshToken в localStorage:", !!localStorage.getItem('refreshToken'));
-
-            if (result.accessToken && result.refreshToken) {
-                console.log("🚀 Вызов navigate('/')...");
-                navigate("/");
-                console.log("✅ navigate вызван!");
-            } else {
-                console.error("❌ Сервер вернул неверный формат ответа");
-                setError("Ошибка сервера");
-            }
+            await api.loginUser({ email, password });
+            navigate("/");
         } catch (err) {
-            console.error("❌ Ошибка логина:", err.response?.data || err.message);
-            setError(err.response?.data?.error || "Неверный логин или пароль");
+            setError("Неверный логин или пароль");
         } finally {
             setLoading(false);
         }

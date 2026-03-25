@@ -8,7 +8,8 @@ export default function RegisterPage() {
         email: '',
         first_name: '',
         last_name: '',
-        password: ''
+        password: '',
+        role: 'user'
     });
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
@@ -25,8 +26,8 @@ export default function RegisterPage() {
         e.preventDefault();
         setError('');
         setLoading(true);
-
         try {
+            // Бэкенд должен возвращать role при регистрации
             await api.registerUser(formData);
             alert('Регистрация успешна! Теперь вы можете войти.');
             navigate('/login');
@@ -42,10 +43,18 @@ export default function RegisterPage() {
             <h1 className="page-title">Регистрация пользователя</h1>
             <div className="register-card">
                 <form onSubmit={handleSubmit} className="form-container">
-                    <input type="text" name="email" placeholder="Email" value={formData.email} onChange={handleChange} required />
+                    <input type="email" name="email" placeholder="Email" value={formData.email} onChange={handleChange} required />
                     <input type="text" name="first_name" placeholder="Имя" value={formData.first_name} onChange={handleChange} required />
                     <input type="text" name="last_name" placeholder="Фамилия" value={formData.last_name} onChange={handleChange} required />
                     <input type="password" name="password" placeholder="Пароль" value={formData.password} onChange={handleChange} required />
+                    
+                    {/* ← Поле выбора роли */}
+                    <select name="role" value={formData.role} onChange={handleChange} required>
+                        <option value="user">Пользователь</option>
+                        <option value="seller">Продавец</option>
+                        <option value="admin">Администратор</option>
+                    </select>
+                    
                     <button type="submit" disabled={loading}>{loading ? 'Регистрируем...' : 'Зарегистрироваться'}</button>
                     {error && <p className="error-message">{error}</p>}
                 </form>

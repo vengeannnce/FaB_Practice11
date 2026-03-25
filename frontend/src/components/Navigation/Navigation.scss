@@ -1,0 +1,33 @@
+.navigation {
+  background-color: #1a1a1a;
+  padding: 1rem 2rem;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  border-bottom: 2px solid #f7c84d;
+
+  a {
+    color: #f7c84d;
+    text-decoration: none;
+    font-weight: bold;
+    transition: all 0.3s ease;
+    padding: 5px 10px;
+    border-radius: 4px;
+
+    &:hover {
+      background-color: #f7c84d;
+      color: #1a1a1a;
+    }
+  }
+
+  .user-info {
+    margin-left: auto;
+    font-size: 0.9rem;
+    color: #aaa;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+}

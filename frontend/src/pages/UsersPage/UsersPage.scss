@@ -1,0 +1,45 @@
+.users-page {
+  padding: 2rem;
+
+  h1 {
+    color: #f7c84d;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background-color: #1e1e1e;
+    border-radius: 8px;
+    overflow: hidden;
+
+    th, td {
+      padding: 1rem;
+      text-align: left;
+      border-bottom: 1px solid #333;
+    }
+
+    th {
+      background-color: #222;
+      color: #f7c84d;
+      font-weight: bold;
+    }
+
+    tr:hover {
+      background-color: #2a2a2a;
+    }
+
+    select, button {
+      padding: 0.5rem 1rem;
+      border: 1px solid #f7c84d;
+      background-color: #1e1e1e;
+      color: #f7c84d;
+      border-radius: 4px;
+      cursor: pointer;
+
+      &:hover {
+        background-color: #f7c84d;
+        color: #1e1e1e;
+      }
+    }
+  }
+}
